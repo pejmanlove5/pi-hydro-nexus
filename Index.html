@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi Hydro-Nexus — موتور هیدرولیک جریان و تاب‌آوری شبکه پای</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;700;800&display=swap');
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+      background: radial-gradient(circle at top right, #0f2942, #060b14 65%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.14);
+    }
+  </style>
+</head>
+<body class="selection:bg-cyan-400 selection:text-slate-950">
+  <!-- نوار ناوبری -->
+  <nav class="border-b border-cyan-500/20 bg-slate-950/70 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-600 flex items-center justify-center font-extrabold text-slate-950 text-lg shadow-lg">
+          πH
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg text-white tracking-tight">Pi Hydro-Nexus</h1>
+          <p class="text-xs text-cyan-300/80">موتور شبیه‌سازی جریان، اصطکاک و تعادل گره‌ای شبکه</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="piStatusBadge" class="text-xs px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">
+          حالت شبیه‌ساز آفلاین/مرورگر
+        </span>
+        <button id="authPiBtn" class="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-xs sm:text-sm transition cursor-pointer">
+          اتصال به Pi Auth
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- کارت معرفی و شاخص‌های کلیدی سیستم -->
+    <section class="glass glow-cyan rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4 mb-5">
+        <div>
+          <span class="text-xs font-semibold text-cyan-400 bg-cyan-950/80 border border-cyan-500/30 px-2.5 py-1 rounded-lg">
+            معماری شبکه‌های هیدرولیکی و توزیع بهینه
+          </span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-2">
+            تحلیل پایداری، افت فشار و توزیع جریان در اکوسیستم پای
+          </h2>
+          <p class="text-sm text-slate-300 mt-1 max-w-3xl leading-relaxed">
+            در این مدل، هر ایستگاه شبکه با ظرفیت ذخیره، هدِ اعتماد و ضریب اصطکاک مسیر تعریف می‌شود. با تغییر نرخ ورودی، ضریب مقاومت مسیرها یا اعمال شوک بحران، توزیع جریان میان گره‌ها و شاخص تاب‌آوری کل شبکه به‌صورت لحظه‌ای محاسبه می‌گردد.
+          </p>
+        </div>
+        <div class="text-xs text-slate-400 bg-slate-900/80 border border-slate-800 rounded-xl p-3 shrink-0">
+          <div>شناسه کاربر فعال: <span id="activeUserLabel" class="text-cyan-300 font-semibold">مهمان آزمایشی</span></div>
+          <div class="mt-1">قانون تعادل: <span class="text-emerald-400 font-semibold">ΣQ_in − ΣQ_out = ΔS</span></div>
+        </div>
+      </div>
+
+      <!-- ۴ کارت متریک اصلی -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">جریان کل توزیع‌شده (Q_total)</div>
+          <div id="metricTotalFlow" class="text-2xl font-extrabold text-cyan-300 mt-1">0.00 π/s</div>
+          <div class="text-[11px] text-slate-500 mt-1">مجموع دبی موثر عبوری از مسیرها</div>
+        </div>
+
+        <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">افت اصطکاک و اتلاف مسیر</div>
+          <div id="metricHeadLoss" class="text-2xl font-extrabold text-amber-300 mt-1">0.0%</div>
+          <div class="text-[11px] text-slate-500 mt-1">ناشی از مقاومت و ازدحام گره‌ها</div>
+        </div>
+
+        <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">شاخص تاب‌آوری شبکه (Resilience)</div>
+          <div id="metricResilience" class="text-2xl font-extrabold text-emerald-400 mt-1">0 / 100</div>
+          <div class="text-[11px] text-slate-500 mt-1">پایداری در برابر شوک و کمبود منبع</div>
+        </div>
+
+        <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">خطر گره‌افتادگی (Bottleneck)</div>
+          <div id="metricBottleneck" class="text-2xl font-extrabold text-rose-400 mt-1">پایین</div>
+          <div class="text-[11px] text-slate-500 mt-1">بیشترین اشباع در خطوط انتقال</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- کنترل‌های تعاملی و نمودار -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- پنل کنترل پارامترها -->
+      <div class="lg:col-span-5 glass rounded-2xl p-5 space-y-5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-white text-base">تنظیمات هیدرولیک و سناریو</h3>
+          <button id="resetSimBtn" class="text-xs px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer">
+            بازنشانی
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <label for="inflowRange" class="text-slate-300 font-medium">نرخ تزریق منبع اولیه (Inflow)</label>
+            <span id="inflowVal" class="text-cyan-300 font-bold">120 π</span>
+          </div>
+          <input id="inflowRange" type="range" min="20" max="300" step="5" value="120" class="w-full accent-cyan-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <label for="frictionRange" class="text-slate-300 font-medium">ضریب اصطکاک و مقاومت مسیر (f)</label>
+            <span id="frictionVal" class="text-amber-300 font-bold">0.25</span>
+          </div>
+          <input id="frictionRange" type="range" min="0.05" max="0.95" step="0.05" value="0.25" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <label for="shockRange" class="text-slate-300 font-medium">شدت شوک بحران / افت گره (Shock)</label>
+            <span id="shockVal" class="text-rose-300 font-bold">15%</span>
+          </div>
+          <input id="shockRange" type="range" min="0" max="80" step="5" value="15" class="w-full accent-rose-400 cursor-pointer" />
+        </div>
+
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <div class="text-xs font-semibold text-slate-300">سناریوهای آماده:</div>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <button data-preset="balanced" class="preset-btn py-2 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold transition cursor-pointer">
+              تعادل پایدار
+            </button>
+            <button data-preset="surge" class="preset-btn py-2 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 font-semibold transition cursor-pointer">
+              جهش تقاضا
+            </button>
+            <button data-preset="drought" class="preset-btn py-2 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-semibold transition cursor-pointer">
+              خشکسالی نقدینگی
+            </button>
+          </div>
+        </div>
+
+        <!-- افزودن گره جدید به شبکه -->
+        <form id="addNodeForm" class="pt-3 border-t border-slate-800 space-y-2.5">
+          <div class="text-xs font-semibold text-cyan-300">افزودن ایستگاه (گره) جدید به شبکه</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="nodeNameInput" type="text" placeholder="نام ایستگاه (مثلاً مخزن شمال)" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" required />
+            <input id="nodeCapInput" type="number" min="20" max="500" value="90" placeholder="ظرفیت (π)" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" required />
+          </div>
+          <button type="submit" class="w-full py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs transition cursor-pointer">
+            + اضافه کردن گره به شبیه‌سازی
+          </button>
+        </form>
+      </div>
+
+      <!-- نمودار تحلیلی -->
+      <div class="lg:col-span-7 glass rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="font-bold text-white text-base">مقایسه ظرفیت، جریان عبوری و ذخیره گره‌ها</h3>
+            <p class="text-xs text-slate-400">نمایش لحظه‌ای توزیع دبی در هر ایستگاه پس از اعمال اصطکاک و شوک</p>
+          </div>
+        </div>
+        <div class="relative h-72 sm:h-80 w-full">
+          <canvas id="networkChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- جدول وضعیت ایستگاه‌های شبکه -->
+    <section class="glass rounded-2xl p-5">
+      <h3 class="font-bold text-white text-base mb-3">جدول تفصیلی ایستگاه‌ها (Nodes Telemetry)</h3>
+      <div class="overflow-x-auto">
+        <table class="w-full text-right text-xs sm:text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400">
+              <th class="py-2.5 px-3">نام ایستگاه</th>
+              <th class="py-2.5 px-3">ظرفیت کل</th>
+              <th class="py-2.5 px-3">هدِ اعتماد (Head)</th>
+              <th class="py-2.5 px-3">جریان دریافتی</th>
+              <th class="py-2.5 px-3">ذخیره فعلی</th>
+              <th class="py-2.5 px-3">وضعیت بهره‌برداری</th>
+            </tr>
+          </thead>
+          <tbody id="nodesTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // داده‌های اولیه ایستگاه‌های شبکه
+    let nodes = [
+      { id: 1, name: 'مخزن مرکزی (Reservoir Alpha)', capacity: 140, head: 0.95 },
+      { id: 2, name: 'کانال توزیع شرقی', capacity: 95, head: 0.82 },
+      { id: 3, name: 'ایستگاه تقویتی غربی', capacity: 80, head: 0.76 },
+      { id: 4, name: 'حوضچه ذخیره جنوبی', capacity: 110, head: 0.88 }
+    ];
+
+    const inflowRange = document.getElementById('inflowRange');
+    const frictionRange = document.getElementById('frictionRange');
+    const shockRange = document.getElementById('shockRange');
+
+    const inflowVal = document.getElementById('inflowVal');
+    const frictionVal = document.getElementById('frictionVal');
+    const shockVal = document.getElementById('shockVal');
+
+    const metricTotalFlow = document.getElementById('metricTotalFlow');
+    const metricHeadLoss = document.getElementById('metricHeadLoss');
+    const metricResilience = document.getElementById('metricResilience');
+    const metricBottleneck = document.getElementById('metricBottleneck');
+    const nodesTableBody = document.getElementById('nodesTableBody');
+
+    // راه‌اندازی نمودار Chart.js
+    const ctx = document.getElementById('networkChart').getContext('2d');
+    const networkChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'ظرفیت ایستگاه (π)',
+            data: [],
+            backgroundColor: 'rgba(100, 116, 139, 0.35)',
+            borderColor: 'rgba(148, 163, 184, 0.8)',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: 'جریان عبوری موثر (π/s)',
+            data: [],
+            backgroundColor: 'rgba(34, 211, 238, 0.65)',
+            borderColor: 'rgba(34, 211, 238, 1)',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: 'ذخیره پایدار (π)',
+            data: [],
+            backgroundColor: 'rgba(52, 211, 153, 0.6)',
+            borderColor: 'rgba(52, 211, 153, 1)',
+            borderWidth: 1,
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#cbd5e1', font: { family: 'Vazirmatn', size: 11 } } }
+        },
+        scales: {
+          x: { ticks: { color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+          y: { ticks: { color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } }, grid: { color: 'rgba(148,163,184,0.08)' } }
+        }
+      }
+    });
+
+    // محاسبه هیدرولیک شبکه و به‌روزرسانی رابط کاربری
+    function computeAndRender() {
+      const inflow = parseFloat(inflowRange.value);
+      const friction = parseFloat(frictionRange.value);
+      const shockPct = parseFloat(shockRange.value);
+
+      inflowVal.textContent = `${inflow} π`;
+      frictionVal.textContent = friction.toFixed(2);
+      shockVal.textContent = `${shockPct}%`;
+
+      // ضریب تلفات ناشی از اصطکاک و شوک
+      const lossRatio = Math.min(0.85, friction * 0.45 + (shockPct / 100) * 0.35);
+      const effectiveInflow = inflow * (1 - lossRatio);
+
+      // وزن هر گره بر اساس هدِ اعتماد و ظرفیت
+      const weights = nodes.map(n => Math.max(0.1, n.head * (n.capacity / 100)));
+      const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+
+      let totalFlow = 0;
+      let maxUtilization = 0;
+
+      const labels = [];
+      const capacities = [];
+      const flows = [];
+      const storages = [];
+      nodesTableBody.innerHTML = '';
+
+      nodes.forEach((node, idx) => {
+        const share = weights[idx] / totalWeight;
+        const rawFlow = effectiveInflow * share;
+        const flow = Math.min(node.capacity, rawFlow);
+        const shockFactor = 1 - (shockPct / 100) * (1 - node.head * 0.5);
+        const storage = Math.max(0, Math.min(node.capacity, flow * 0.85 * shockFactor));
+        const utilization = node.capacity > 0 ? (flow / node.capacity) * 100 : 0;
+
+        totalFlow += flow;
+        if (utilization > maxUtilization) maxUtilization = utilization;
+
+        labels.push(node.name);
+        capacities.push(node.capacity);
+        flows.push(Number(flow.toFixed(2)));
+        storages.push(Number(storage.toFixed(2)));
+
+        let badgeClass = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        let statusText = 'نرمال و پایدار';
+        if (utilization >= 90) {
+          badgeClass = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+          statusText = 'اشباع / نزدیک گره‌افتادگی';
+        } else if (utilization >= 65) {
+          badgeClass = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+          statusText = 'بار متوسط';
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-semibold text-white">${node.name}</td>
+          <td class="py-2.5 px-3 text-slate-300">${node.capacity} π</td>
+          <td class="py-2.5 px-3 text-cyan-300">${node.head.toFixed(2)}</td>
+          <td class="py-2.5 px-3 font-bold text-cyan-200">${flow.toFixed(2)} π/s</td>
+          <td class="py-2.5 px-3 text-emerald-300">${storage.toFixed(2)} π</td>
+          <td class="py-2.5 px-3">
+            <span class="text-xs px-2.5 py-1 rounded-full border ${badgeClass}">${statusText} (${utilization.toFixed(0)}%)</span>
+          </td>
+        `;
+        nodesTableBody.appendChild(tr);
+      });
+
+      const resilienceScore = Math.max(
+        5,
+        Math.min(100, Math.round(100 - lossRatio * 65 - Math.max(0, maxUtilization - 75) * 0.45))
+      );
+
+      metricTotalFlow.textContent = `${totalFlow.toFixed(2)} π/s`;
+      metricHeadLoss.textContent = `${(lossRatio * 100).toFixed(1)}%`;
+      metricResilience.textContent = `${resilienceScore} / 100`;
+
+      if (maxUtilization >= 90) {
+        metricBottleneck.textContent = 'بالا (بحرانی)';
+        metricBottleneck.className = 'text-2xl font-extrabold text-rose-400 mt-1';
+      } else if (maxUtilization >= 65) {
+        metricBottleneck.textContent = 'متوسط';
+        metricBottleneck.className = 'text-2xl font-extrabold text-amber-300 mt-1';
+      } else {
+        metricBottleneck.textContent = 'پایین';
+        metricBottleneck.className = 'text-2xl font-extrabold text-emerald-400 mt-1';
+      }
+
+      networkChart.data.labels = labels;
+      networkChart.data.datasets[0].data = capacities;
+      networkChart.data.datasets[1].data = flows;
+      networkChart.data.datasets[2].data = storages;
+      networkChart.update();
+    }
+
+    // رویدادهای اسلایدرها و فرم
+    [inflowRange, frictionRange, shockRange].forEach(el => {
+      el.addEventListener('input', computeAndRender);
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.preset;
+        if (mode === 'balanced') {
+          inflowRange.value = 120;
+          frictionRange.value = 0.20;
+          shockRange.value = 10;
+        } else if (mode === 'surge') {
+          inflowRange.value = 240;
+          frictionRange.value = 0.45;
+          shockRange.value = 20;
+        } else if (mode === 'drought') {
+          inflowRange.value = 50;
+          frictionRange.value = 0.60;
+          shockRange.value = 55;
+        }
+        computeAndRender();
+      });
+    });
+
+    document.getElementById('resetSimBtn').addEventListener('click', () => {
+      inflowRange.value = 120;
+      frictionRange.value = 0.25;
+      shockRange.value = 15;
+      computeAndRender();
+    });
+
+    document.getElementById('addNodeForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const nameInput = document.getElementById('nodeNameInput');
+      const capInput = document.getElementById('nodeCapInput');
+      const name = nameInput.value.trim();
+      const cap = parseFloat(capInput.value);
+      if (!name || isNaN(cap) || cap <= 0) return;
+
+      const randomHead = Number((0.68 + Math.random() * 0.28).toFixed(2));
+      nodes.push({
+        id: Date.now(),
+        name,
+        capacity: cap,
+        head: randomHead
+      });
+      nameInput.value = '';
+      computeAndRender();
+    });
+
+    // اتصال ایمن به Pi SDK در صورت اجرا در Pi Browser
+    const authPiBtn = document.getElementById('authPiBtn');
+    const piStatusBadge = document.getElementById('piStatusBadge');
+    const activeUserLabel = document.getElementById('activeUserLabel');
+
+    authPiBtn.addEventListener('click', async () => {
+      try {
+        if (window.Pi) {
+          window.Pi.init({ version: '2.0', sandbox: false });
+          const scopes = ['username'];
+          const authResult = await window.Pi.authenticate(scopes, () => {});
+          const username = authResult?.user?.username || 'Pioneer';
+          activeUserLabel.textContent = `@${username}`;
+          piStatusBadge.textContent = `متصل به Pi (${username})`;
+          piStatusBadge.className = 'text-xs px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30';
+        } else {
+          alert('SDK شبکه Pi در این مرورگر در دسترس نیست؛ شبیه‌ساز به‌صورت محلی و کامل فعال است.');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('احراز هویت Pi لغو شد یا در محیط تست انجام نگرفت.');
+      }
+    });
+
+    computeAndRender();
+  </script>
+</body>
+</html>
